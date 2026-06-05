@@ -1,13 +1,11 @@
-from src.cli import CliTask
+from src.cli import run_cli
 
 
 def main():
     """
-    Является точкой входа в приложение
-    :return: Данная функция ничего не возвращает
+    Точка входа в приложение
     """
-    shell = CliTask()
-    shell.start()
+    run_cli()
 
 
 if __name__ == "__main__":

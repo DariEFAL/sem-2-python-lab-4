@@ -1,187 +1,174 @@
+import asyncio
 from pathlib import Path
-from typing import Any, List
-import shlex
+from typing import List, Optional
 
 import typer
-from typer.testing import CliRunner
 
-from src.queue.task_queue import TaskQueue
-from src.inbox.core import InboxApp
-from src.sources.json import JsonSource
-from src.sources.genirator import GenSource
-from src.sources.stdin import StdinSource
-from src.logging import logging_result
+from src.contracts.task import Task
+from src.handlers import PrintHandler, DelayHandler
+from src.executor import AsyncTaskExecutor
+from src.sources import AsyncGenSource, AsyncJsonlSource
 
 
-class CliTask:
-    """Класс для управления CLI приложением"""
-    def __init__(self):
-        self.queue = TaskQueue()
-        self.cli = typer.Typer()
-        self.setup_commands()
+app = typer.Typer(help="Асинхронный исполнитель задач")
 
-    def setup_commands(self) -> None:
-        """Настроить все команды"""
 
-        @self.cli.command("read")
-        def read(
-            jsonl: List[Path] = typer.Option(
-                default_factory=list,
-                help="Read task from file jsonl",
-                exists=True,
-                dir_okay=False,
-                readable=True,
-            ),
-            gen: List[int] = typer.Option(
-                default_factory=list,
-                help="Read task from generator",
-                min=1
-            ),
-            stdin: bool = typer.Option(False, "--stdin", help="Read task from stdin"),
-        ):
-            self._read_command(jsonl, gen, stdin)
-        
-        @self.cli.command("run")
-        def run():
-            self._interactive_mode()
-
-        @self.cli.command("print")
-        def print():
-            self._print()
-        
-        @self.cli.command("len")
-        def len():
-            self._len()
-        
-        @self.cli.command("find")
-        def find(id: str = typer.Argument(..., help="ID задачи для поиска")):
-            self._find(id)
-        
-        @self.cli.command("filter-status")
-        def filter_status(status: str = typer.Argument(..., help="Статус для фильтрации (ожидает, в процессе, выполнено)")):
-            self._filter_by_status(status)
-
-        @self.cli.command("filter-pending")
-        def filter_pending():
-            self._filter_pending_and_in_progress()
-
-        @self.cli.command("filter-complited")
-        def filter_complited():
-            self._filter_complited()
-
-        @self.cli.command("filter-priority")
-        def filter_priority(priority: str = typer.Argument(..., help="Приоритет для фильтрации (высокий, средний, низкий)")):
-            self._filter_by_priority(priority)
-
-    def _read_command(self, jsonl: List[Path], gen: List[int], stdin: bool) -> None:
-        """Чтение задач из разных источников"""
-        sources: list[Any] = []
-
-        if stdin:
-            sources.append(StdinSource())
-
-        for path in jsonl:
-            sources.append(JsonSource(path))
-
-        for count in gen:
-            sources.append(GenSource(count))
-        
-        try:
-            inbox = InboxApp(sources)
-            task_count = 0
-            for task in inbox.iter_task():
-                task_count += 1
-                self.queue.add(task)
-                logging_result(True, id=task.id)
-        except Exception as e:
-            logging_result(False, error_text=str(e))
-        
-        typer.echo(f"Загружено задач: {task_count}")
-        
-    def _print(self) -> None:
-        """Печать всех задач"""
-        for num, task in enumerate(self.queue, start=1):
-            typer.echo(f"{num}: {task}")
+async def load_tasks_from_sources(
+    jsonl_paths: List[Path],
+    gen_count: Optional[int],
+    use_stdin: bool
+) -> List[Task]:
+    """
+    Асинхронно загрузить задачи из различных источников.
+    """
+    tasks = []
     
-    def _len(self) -> None:
-        """Количесво всех задач"""
-        typer.echo(f"Всего задач: {len(self.queue)}")
-
-    def _find(self, id: str) -> None:
-        """Найти задачу по id"""
-        typer.echo(f"Задача '{id}' {'существует' if id in self.queue else 'не существует'}")
-
-    def _filter_by_status(self, status: str) -> None:
-        """Фильтрация задач по статусу"""
-        try:
-            tasks = list(self.queue.filter_by_status(status))
-            for num, task in enumerate(tasks, start=1):
-                typer.echo(f"{num}: {task}")
-                typer.echo()
-        except Exception as e:
-            typer.echo(str(e))
-
-    def _filter_pending_and_in_progress(self) -> None:
-        """Показать задачи в статусе PENDING и IN_PROGRESS"""
-        for num, task in enumerate(self.queue.filter_pending_and_in_progress(), start=1):
-            typer.echo(f"{num}: {task}")
-            typer.echo()
+    for path in jsonl_paths:
+        source = AsyncJsonlSource(path)
+        async for task in source.get_tasks():
+            tasks.append(task)
     
-    def _filter_complited(self) -> None:
-        """Показать задачи в статусе COMPLITED"""
-        for num, task in enumerate(self.queue.filter_by_status('выполнено'), start=1):
-            typer.echo(f"{num}: {task}")
-            typer.echo()
+    if gen_count:
+        source = AsyncGenSource(gen_count)
+        async for task in source.get_tasks():
+            tasks.append(task)
+    
+    if use_stdin:
+        print("\nВведите задачи в формате: text=текст ;; priority=приоритет")
+        print("Для завершения введите пустую строку")
         
-    def _filter_by_priority(self, priority: str) -> None:
-        """Фильтрация задач по приоритету"""
-        try:
-            tasks = list(self.queue.filter_by_priority(priority))
-            for num, task in enumerate(tasks, start=1):
-                typer.echo(f"{num}: {task}")
-                typer.echo()
-        except Exception as e:
-            typer.echo(str(e))
-
-    def _interactive_mode(self) -> None:
-        """Интерактивный режим"""
-        typer.echo("Вход в интерактивный режим")
-
-        runner = CliRunner()
-
+        line_number = 1
         while True:
-            try:
-                command = input("tasks_cli_run> ").strip()
-
-                if command == 'exit':
-                    print("Выход из интерактивного режима")
-                    break
-                elif command == 'run':
-                    continue
-                elif not command:
-                    continue
-
-                args = shlex.split(command)
-
-                result = runner.invoke(self.cli, args, catch_exceptions=False)
-
-                if result.output:
-                    typer.echo(result.output.strip())
-
-                if result.exception:
-                    logging_result(False, id=None, error_text=f"Ошибка: {result.exception}")
-                    typer.echo(f"Ошибка: {result.exception}")
-
-            except KeyboardInterrupt:
-                print("Выход")
+            line = input(f"Задача {line_number}: ").strip()
+            if not line:
                 break
+            
+            try:
+                parts = line.split(" ;; ")
+                task_data = {}
+                
+                for part in parts:
+                    if "=" not in part:
+                        continue
+                    key, value = part.split("=", 1)
+                    if key in ("text", "priority", "status"):
+                        task_data[key] = value
+                
+                if "text" not in task_data:
+                    print(f"  Ошибка: отсутствует поле 'text'")
+                    line_number += 1
+                    continue
+                
+                task = Task(
+                    text=task_data.get("text"),
+                    priority=task_data.get("priority"),
+                    status=task_data.get("status")
+                )
+                tasks.append(task)
+                print(f"  Задача {task.id} добавлена")
+                
             except Exception as e:
-                logging_result(False, id=None, error_text=f"Ошибка: {e}")
-                typer.echo(f"Ошибка: {e}")
+                print(f"  Ошибка: {e}")
+            
+            line_number += 1
     
-    def start(self) -> None:
-        """Запустить"""
-        self.cli()
+    return tasks
 
 
+@app.command("run")
+def run_async(
+    jsonl: List[Path] = typer.Option(
+        default_factory=list,
+        help="JSONL файлы с задачами",
+        exists=True,
+        dir_okay=False,
+        readable=True,
+    ),
+    gen: Optional[int] = typer.Option(None, help="Количество генерируемых задач"),
+    stdin: bool = typer.Option(False, "--stdin", help="Читать задачи из stdin"),
+    workers: int = typer.Option(3, help="Количество воркеров"),
+    handler_type: str = typer.Option("print", help="Тип обработчика (print, delay)")
+):
+    """
+    Запустить асинхронную обработку задач.
+    """
+    
+    if not jsonl and not gen and not stdin:
+        typer.echo("Ошибка: Укажите хотя бы один источник задач (--jsonl, --gen или --stdin)")
+        raise typer.Exit(1)
 
+    if handler_type == "print":
+        handlers = [PrintHandler()]
+    elif handler_type == "delay":
+        handlers = [DelayHandler()]
+    else:
+        typer.echo(f"Ошибка: Неизвестный обработчик '{handler_type}'")
+        raise typer.Exit(1)
+    
+    async def main():
+        typer.echo("Загрузка задач из источников...")
+        
+        tasks = await load_tasks_from_sources(jsonl, gen, stdin)
+        
+        if not tasks:
+            typer.echo("Нет задач для обработки")
+            return
+        
+        typer.echo(f"Загружено задач: {len(tasks)}")
+
+        executor = AsyncTaskExecutor(handlers, workers_count=workers)
+        
+        typer.echo("Добавление задач в очередь...")
+        for task in tasks:
+            await executor.add_task(task)
+        
+        typer.echo(f"Размер очереди: {len(executor.queue)}")
+        typer.echo(f"Запуск обработки с {workers} воркерами...")
+        
+        await executor.run()
+        
+        typer.echo("\nВсе задачи обработаны")
+    
+    asyncio.run(main())
+
+
+@app.command("demo")
+def demo():
+    """Демонстрация работы асинхронности."""
+    
+    async def show_async():
+        print("\nДемонстрация асинхронности:")
+        print("-" * 40)
+        
+        async def task_delay(name: str, delay: float):
+            print(f"  Задача '{name}' начата (займет {delay} сек)")
+            await asyncio.sleep(delay)
+            print(f"  Задача '{name}' завершена")
+            return name
+        
+        import time
+        start = time.time()
+        
+        results = await asyncio.gather(
+            task_delay("Задача 1 (3 сек)", 3),
+            task_delay("Задача 2 (2 сек)", 2),
+            task_delay("Задача 3 (1 сек)", 1),
+        )
+        
+        elapsed = time.time() - start
+        
+        print("-" * 40)
+        print(f"Результаты: {', '.join(results)}")
+        print(f"Общее время: {elapsed:.1f} секунд")
+        print("(При синхронном выполнении заняло бы 6 секунд)")
+    
+    asyncio.run(show_async())
+
+
+def run_cli():
+    """Точка входа для CLI."""
+    app()
+
+
+if __name__ == "__main__":
+    run_cli()

@@ -17,17 +17,17 @@ class Task:
     __slots__ = ('_creation_time', '_completed_at')
 
     def __init__(self, *, 
-                 text: str, 
-                 id: Union[str, int, None] = None, 
-                 priority: Union[Priority, str, None] = None, 
-                 status: Union[Status, str, None] = None):
-        
+                text: str, 
+                id: Union[str, int, None] = None, 
+                priority: Union[Priority, str, None] = None, 
+                status: Union[Status, str, None] = None):
+    
         self.id = id
         self.text = text
         self.priority = priority
         self.status = status
-        self._creation_time = datetime.now()
-        self._completed_at = None if self.status != Status.COMPLETED else datetime.now()
+        object.__setattr__(self, '_creation_time', datetime.now())
+        object.__setattr__(self, '_completed_at', None if self.status != Status.COMPLETED else datetime.now())
     
     def __str__(self) -> str:
         if self._completed_at:
