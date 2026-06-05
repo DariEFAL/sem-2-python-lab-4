@@ -39,7 +39,7 @@ class DelayHandler(TaskHandler):
     @asynccontextmanager
     async def context(self) -> AsyncIterator[None]:
         """
-        Эмулирует открытие и закрытие соединения с API.
+        Эмулирует открытие и закрытие соединения с API
         """
         print(f"  [{self.name}] Установка HTTP соединения...")
         try:

@@ -8,7 +8,7 @@ from src.contracts.task_handler import TaskHandler
 
 class PrintHandler(TaskHandler):
     """
-    Обработчик, выводящий информацию о задаче в консоль.
+    Обработчик выводящий информацию о задаче в консоль
     """
     
     @property
@@ -35,6 +35,6 @@ class PrintHandler(TaskHandler):
     @asynccontextmanager
     async def context(self) -> AsyncIterator[None]:
         """
-        Асинхронный контекстный менеджер для управления ресурсами
+        Асинхронный менеджер для управления ресурсами
         """
         yield

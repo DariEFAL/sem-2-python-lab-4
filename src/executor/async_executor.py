@@ -11,7 +11,7 @@ from src.logging import logging_result
 
 class AsyncTaskExecutor:
     """
-    Управляет очередью задач и распределяет их между обработчиками.
+    Управляет очередью задач и распределяет их между обработчиками
     """
     
     def __init__(self, handlers: Sequence[TaskHandler], workers_count: int = 3):
@@ -94,7 +94,7 @@ class AsyncTaskExecutor:
         self._workers.clear()
     
     async def run(self) -> None:
-        """Запустить обработку всех задач в очереди."""
+        """Запустить обработку всех задач в очереди"""
         await self.start()
         await self.queue.join()
         await self.stop()

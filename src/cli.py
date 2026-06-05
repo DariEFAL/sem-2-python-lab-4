@@ -19,7 +19,7 @@ async def load_tasks_from_sources(
     use_stdin: bool
 ) -> List[Task]:
     """
-    Асинхронно загрузить задачи из различных источников.
+    Асинхронно загрузить задачи из различных источников
     """
     tasks = []
     
@@ -90,7 +90,7 @@ def run_async(
     handler_type: str = typer.Option("print", help="Тип обработчика (print, delay)")
 ):
     """
-    Запустить асинхронную обработку задач.
+    Запустить асинхронную обработку задач 
     """
     
     if not jsonl and not gen and not stdin:
@@ -134,14 +134,14 @@ def run_async(
 
 @app.command("demo")
 def demo():
-    """Демонстрация работы асинхронности."""
+    """Демонстрация работы асинхронност"""
     
     async def show_async():
         print("\nДемонстрация асинхронности:")
         print("-" * 40)
         
         async def task_delay(name: str, delay: float):
-            print(f"  Задача '{name}' начата (займет {delay} сек)")
+            print(f"  Задача '{name}' начата")
             await asyncio.sleep(delay)
             print(f"  Задача '{name}' завершена")
             return name
@@ -160,13 +160,12 @@ def demo():
         print("-" * 40)
         print(f"Результаты: {', '.join(results)}")
         print(f"Общее время: {elapsed:.1f} секунд")
-        print("(При синхронном выполнении заняло бы 6 секунд)")
     
     asyncio.run(show_async())
 
 
 def run_cli():
-    """Точка входа для CLI."""
+    """Точка входа для CLI"""
     app()
 
 
