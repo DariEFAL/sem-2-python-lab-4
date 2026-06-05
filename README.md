@@ -1,7 +1,7 @@
 # Лабораторная работа 4, семестр 2, python - Асинхронный исполнитель задач
 ## Установка
 ```
- git clone https://github.com/DariEFAL/sem-2-python-lab-1.git
+ git clone https://github.com/DariEFAL/sem-2-python-lab-4.git
  cd sem-2-python-lab-4
  uv venv
  source .venv/bin/activate
